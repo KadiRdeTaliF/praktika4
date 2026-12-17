@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# MySQL (Mattermost 9.5) -> PostgreSQL. Можно перезапускать после любого сбоя.
 set -euo pipefail
 
 : "${DB_MYSQL_ROOT_PASSWORD:?не задан секрет}" "${DB_POSTGRES_PASSWORD:?не задан секрет}"
-SOURCE_VERSION=v9.5.0
+SOURCE_VERSION=v9.5.14
 MA_URL=https://github.com/mattermost/migration-assist/releases/download/v0.8/migration-assist-Linux-x86_64.tar.gz
 MY_DSN="root:${DB_MYSQL_ROOT_PASSWORD}@tcp(mattermost-mysql:3306)/mattermost"
 PG_DSN="postgres://mmuser:${DB_POSTGRES_PASSWORD}@mattermost-postgres:5432/mattermost?sslmode=disable"
