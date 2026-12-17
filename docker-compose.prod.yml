@@ -1,0 +1,47 @@
+name: mattermost
+
+services:
+  mattermost:
+    image: mattermost/mattermost-team-edition:12.0.1
+    container_name: mattermost
+    ports: ["8065:8065"]
+    environment:
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: "postgres://mmuser:${DB_POSTGRES_PASSWORD}@mattermost-postgres:5432/mattermost?sslmode=disable&connect_timeout=10"
+      MM_SERVICESETTINGS_SITEURL: http://localhost:8065
+    volumes:
+      - mattermost_data:/mattermost/data   # тот же том, что в legacy: вложения и аватары
+      - mattermost_logs:/mattermost/logs
+    networks: [mattermost_network]
+    depends_on:
+      db-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db-postgres:
+    image: postgres:15-alpine
+    container_name: mattermost-postgres
+    environment:
+      POSTGRES_USER: mmuser
+      POSTGRES_PASSWORD: ${DB_POSTGRES_PASSWORD}
+      POSTGRES_DB: mattermost
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mmuser", "-d", "mattermost"]
+      interval: 5s
+      retries: 40
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [mattermost_network]
+    restart: unless-stopped
+
+networks:
+  mattermost_network:
+    name: mattermost_network
+
+volumes:
+  mattermost_data:
+    name: mattermost_data
+  mattermost_logs:
+    name: mattermost_logs
+  postgres_data:
+    name: postgres_data

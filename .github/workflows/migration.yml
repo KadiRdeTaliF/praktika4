@@ -1,0 +1,52 @@
+name: Idempotent Mattermost Migration & Upgrade
+
+on:
+  push:
+    branches: [migration]
+  workflow_dispatch:
+
+concurrency:
+  group: mattermost-migration
+
+jobs:
+  migrate-and-deploy:
+    runs-on: self-hosted
+    env:
+      DB_MYSQL_ROOT_PASSWORD: ${{ secrets.DB_MYSQL_ROOT_PASSWORD }}
+      DB_POSTGRES_PASSWORD: ${{ secrets.DB_POSTGRES_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check migration status
+        id: status
+        run: |
+          if [ -f "$HOME/.mattermost_migration_completed" ]; then
+            echo "already_migrated=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "already_migrated=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Backup and migrate
+        if: steps.status.outputs.already_migrated == 'false'
+        run: bash scripts/migrate.sh
+
+      - name: Mark migration as completed
+        if: steps.status.outputs.already_migrated == 'false'
+        run: touch "$HOME/.mattermost_migration_completed"
+
+      - name: Deploy upgraded stack
+        run: docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8065/api/v4/system/ping || true)
+            if [ "$code" = 200 ]; then
+              curl -fsS -o /dev/null http://localhost:8065/
+              echo "Mattermost отвечает 200"
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose -f docker-compose.prod.yml logs --tail=200
+          exit 1
